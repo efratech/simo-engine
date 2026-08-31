@@ -1,0 +1,47 @@
+services:
+  app:
+    image: ghcr.io/efratech/simo-engine:latest
+    container_name: workflow-engine
+    build:
+      platforms:
+        - linux/amd64
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_ENV: ${NODE_ENV}
+        APP_HOST: ${APP_HOST}
+        simo_PORT: ${simo_PORT}
+        simo_JWT_SECRET: ${simo_JWT_SECRET}
+        APP_JWT_SECRET: ${APP_JWT_SECRET}
+        PUBLIC_JWT_SECRET: ${PUBLIC_JWT_SECRET}
+        DATABASE_URL: ${DATABASE_URL}
+        OLLAMA_URL: ${OLLAMA_URL}
+        OLLAMA_API_KEY: ${OLLAMA_API_KEY}
+        OLLAMA_MODEL: ${OLLAMA_MODEL}
+        INTEGRATION_ENCRYPTION_SECRET: ${INTEGRATION_ENCRYPTION_SECRET}
+        STORAGE_S3_BUCKET_NAME: ${STORAGE_S3_BUCKET_NAME}
+        STORAGE_S3_ACCESS_KEY: ${STORAGE_S3_ACCESS_KEY}
+        STORAGE_S3_SECRET_KEY: ${STORAGE_S3_SECRET_KEY}
+        STORAGE_S3_REGION: ${STORAGE_S3_REGION}
+        STORAGE_S3_ENDPOINT: ${STORAGE_S3_ENDPOINT}
+        TENANT_ID: ${TENANT_ID}
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: ${NODE_ENV}
+      APP_HOST: ${APP_HOST}
+      simo_PORT: ${simo_PORT}
+      simo_JWT_SECRET: ${simo_JWT_SECRET}
+      APP_JWT_SECRET: ${APP_JWT_SECRET}
+      PUBLIC_JWT_SECRET: ${PUBLIC_JWT_SECRET}
+      DATABASE_URL: ${DATABASE_URL}
+      OLLAMA_URL: ${OLLAMA_URL}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY}
+      OLLAMA_MODEL: ${OLLAMA_MODEL}
+      INTEGRATION_ENCRYPTION_SECRET: ${INTEGRATION_ENCRYPTION_SECRET}
+      STORAGE_S3_BUCKET_NAME: ${STORAGE_S3_BUCKET_NAME}
+      STORAGE_S3_ACCESS_KEY: ${STORAGE_S3_ACCESS_KEY}
+      STORAGE_S3_SECRET_KEY: ${STORAGE_S3_SECRET_KEY}
+      STORAGE_S3_REGION: ${STORAGE_S3_REGION}
+      STORAGE_S3_ENDPOINT: ${STORAGE_S3_ENDPOINT}
+      TENANT_ID: ${TENANT_ID}

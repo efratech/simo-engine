@@ -1,0 +1,718 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// WORKFLOW 
+model Seed {
+  id             String    @unique @default(uuid()) @db.Uuid
+  seed_name      String
+  last_execution DateTime?
+}
+
+model CronJob {
+  id          Int              @id @default(autoincrement())
+  name        String           @unique
+  description String?
+  url         String
+  method      String
+  frequency   String
+  data        Json?
+  status      Boolean          @default(true)
+  isDefault   Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  history     CronJobHistory[]
+}
+
+model CronJobHistory {
+  id           Int      @id @default(autoincrement())
+  uuid         String   @unique @default(uuid()) @db.Uuid
+  cronJobId    Int?
+  cronJobName  String
+  url          String
+  method       String
+  frequency    String
+  status       Int
+  statusCode   Int?
+  duration     Int
+  requestData  Json?
+  responseData Json?
+  error        String?
+  executedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  cronJob CronJob? @relation(fields: [cronJobId], references: [id], onDelete: SetNull)
+
+  @@index([cronJobId])
+  @@index([executedAt])
+}
+
+model Workflow {
+  id                   Int                    @id @default(autoincrement())
+  uuid                 String                 @unique @default(uuid()) @db.Uuid
+  name                 String
+  description          String?
+  displayInstances     Boolean                @default(true)
+  deleteOldInstances   Boolean                @default(false)
+  maxNoOfInstances     Int?
+  startEventType       Int                    @default(1)
+  createdByUserId      Int
+  updatedByUserId      Int?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime?
+  deletedAt            DateTime?
+  status               Int                    @default(1)
+  code                 String?                @unique
+  default              Boolean                @default(false)
+  workflowEventTimer   WorkflowEventTimer[]
+  workflowVersion      WorkflowVersion[]
+  workflowEventMessage WorkflowEventMessage[]
+}
+
+model WorkflowVersion {
+  id                  Int                   @id @default(autoincrement())
+  uuid                String                @unique @default(uuid()) @db.Uuid
+  workflowId          Int
+  version             Int                   @default(1)
+  publishStatus       Int                   @default(1) // 1 - draft, 2 - published, 3 - archived
+  workflowFileId      Int?                  @unique
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  publishedAt         DateTime?
+  archivedAt          DateTime?
+  workflow            Workflow              @relation(fields: [workflowId], references: [id])
+  workflowInstance    WorkflowInstance[]
+  workflowVersionStep WorkflowVersionStep[]
+  workflowFile        WorkflowFile?         @relation(fields: [workflowFileId], references: [id])
+}
+
+model WorkflowFile {
+  id              Int              @id @default(autoincrement())
+  name            String
+  content         String           @db.Xml
+  WorkflowVersion WorkflowVersion?
+
+  createdAt DateTime? @default(now())
+  updatedAt DateTime? @updatedAt
+}
+
+model WorkflowVersionStep {
+  id                    Int      @id @default(autoincrement())
+  uuid                  String   @unique @default(uuid()) @db.Uuid
+  workflowVersionId     Int
+  bpmnStepType          String
+  bpmnStepId            String
+  bpmnStepName          String?
+  bpmnStepDocumentation String?
+  data                  Json
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  workflowVersion      WorkflowVersion        @relation(fields: [workflowVersionId], references: [id])
+  workflowInstanceStep WorkflowInstanceStep[]
+}
+
+model WorkflowInstance {
+  id                   Int                    @id @default(autoincrement())
+  uuid                 String                 @unique @default(uuid()) @db.Uuid
+  status               Int
+  workflowVersionId    Int
+  currentStepId        Int?
+  data                 Json
+  eventType            Int?
+  eventData            Json?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  xmlContent           String?                @db.Xml
+  workflowVersion      WorkflowVersion        @relation(fields: [workflowVersionId], references: [id])
+  workflowInstanceStep WorkflowInstanceStep[]
+
+  workflowInstanceRef      WorkflowInstanceRef[]
+  workflowInstanceToken    WorkflowInstanceToken[]
+  workflowInstanceActivity WorkflowInstanceActivity[]
+}
+
+model WorkflowInstanceRef {
+  id                 Int              @id @default(autoincrement())
+  uuid               String           @unique @default(uuid()) @db.Uuid
+  workflowInstanceId Int
+  refCode            String
+  refUuid            String
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  workflowInstance   WorkflowInstance @relation(fields: [workflowInstanceId], references: [id])
+  workflowRef        WorkflowRef      @relation(fields: [refCode], references: [code])
+}
+
+model WorkflowInstanceStep {
+  id                    Int      @id @default(autoincrement())
+  uuid                  String   @unique @default(uuid()) @db.Uuid
+  workflowInstanceId    Int
+  status                Int?
+  data                  Json
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  workflowVersionStepId Int
+
+  workflowVersionStep      WorkflowVersionStep        @relation(fields: [workflowVersionStepId], references: [id])
+  workflowInstance         WorkflowInstance           @relation(fields: [workflowInstanceId], references: [id])
+  workflowInstanceToken    WorkflowInstanceToken[]
+  workflowInstanceActivity WorkflowInstanceActivity[]
+}
+
+model WorkflowData {
+  id          Int         @id @default(autoincrement())
+  uuid        String      @unique @default(uuid())
+  refCode     String
+  refUuid     String      @unique
+  data        Json
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  workflowRef WorkflowRef @relation(fields: [refCode], references: [code])
+}
+
+model WorkflowSettings {
+  id    Int    @id @default(autoincrement())
+  code  String @unique
+  value Json
+}
+
+model WorkflowEventQueue {
+  id          Int         @id @default(autoincrement())
+  uuid        String      @unique @default(uuid()) @db.Uuid
+  refCode     String
+  refUuid     String
+  eventType   Int
+  data        Json // workflow data payload
+  eventData   Json
+  status      Int
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  workflowRef WorkflowRef @relation(fields: [refCode], references: [code])
+}
+
+model WorkflowEventSignal {
+  id            Int      @id @default(autoincrement())
+  uuid          String   @unique @default(uuid()) @db.Uuid
+  code          String   @unique
+  dataStructure Json     @default("{}")
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model WorkflowEventTimer {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid()) @db.Uuid
+  type            Int // date, cycle
+  value           String
+  active          Boolean   @default(true)
+  workflowId      Int       @unique
+  lastExecution   DateTime?
+  nextExecution   DateTime?
+  executionStatus Int?      @default(1)
+  timeZone        String?   @default("Europe/Bucharest")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  workflow        Workflow  @relation(fields: [workflowId], references: [id])
+}
+
+model WorkflowEventMessage {
+  id              Int          @id @default(autoincrement())
+  uuid            String       @unique @default(uuid()) @db.Uuid
+  workflowRefCode String?
+  code            String       @unique
+  dataStructure   Json         @default("{}")
+  workflowId      Int
+  active          Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  workflow        Workflow     @relation(fields: [workflowId], references: [id])
+  workflowRef     WorkflowRef? @relation(fields: [workflowRefCode], references: [code])
+}
+
+model WorkflowGroup {
+  id                       Int                        @id @default(autoincrement())
+  uuid                     String                     @unique @default(uuid()) @db.Uuid
+  code                     String                     @unique
+  name                     String
+  icon                     String
+  type                     Int                        @default(1) // 1 - module, 2 - integration
+  createdAt                DateTime                   @default(now())
+  updatedAt                DateTime                   @updatedAt
+  workflowAction           WorkflowAction[]
+  workflowRef              WorkflowRef[]
+  workflowEventReceiveTask WorkflowEventReceiveTask[]
+}
+
+model WorkflowAction {
+  id                Int      @id @default(autoincrement())
+  uuid              String   @unique @default(uuid()) @db.Uuid
+  workflowGroupCode String?
+  source            String?
+  name              String
+  code              String   @unique
+  description       String
+  fieldsUrl         String?
+  fieldsMethod      String?
+  fieldsProperties  Json?
+  actionUrl         String
+  actionMethod      String
+  actionProperties  Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  workflowGroup WorkflowGroup? @relation(fields: [workflowGroupCode], references: [code])
+}
+
+model WorkflowRef {
+  id                   Int                    @id @default(autoincrement())
+  uuid                 String                 @unique @default(uuid()) @db.Uuid
+  name                 String
+  code                 String                 @unique
+  workflowGroupCode    String?
+  singleDataUrl        String?
+  allDataUrl           String?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  workflowGroup        WorkflowGroup?         @relation(fields: [workflowGroupCode], references: [code])
+  workflowInstanceRef  WorkflowInstanceRef[]
+  workflowEventQueue   WorkflowEventQueue[]
+  workflowData         WorkflowData[]
+  WorkflowEventMessage WorkflowEventMessage[]
+}
+
+model WorkflowEventReceiveTask {
+  id                Int            @id @default(autoincrement())
+  uuid              String         @unique @default(uuid()) @db.Uuid
+  code              String         @unique
+  workflowGroupCode String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  workflowGroup     WorkflowGroup? @relation(fields: [workflowGroupCode], references: [code])
+}
+
+model WorkflowInstanceToken {
+  id                     Int      @id @default(autoincrement())
+  uuid                   String   @unique @default(uuid()) @db.Uuid
+  workflowInstanceId     Int
+  workflowInstanceStepId Int?
+  code                   String   @default(dbgenerated("SUBSTRING((gen_random_uuid())::text FROM 1 FOR 8)"))
+  status                 Int
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  workflowInstance         WorkflowInstance           @relation(fields: [workflowInstanceId], references: [id])
+  workflowInstanceStep     WorkflowInstanceStep?      @relation(fields: [workflowInstanceStepId], references: [id])
+  workflowInstanceActivity WorkflowInstanceActivity[]
+}
+
+model WorkflowInstanceActivity {
+  id                      Int      @id @default(autoincrement())
+  uuid                    String   @unique @default(uuid()) @db.Uuid
+  status                  Int
+  workflowInstanceId      Int
+  workflowInstanceStepId  Int
+  workflowInstanceTokenId Int
+  createdAt               DateTime @default(now())
+  io                      Int
+  data                    Json?    @default("{}")
+
+  workflowInstance      WorkflowInstance      @relation(fields: [workflowInstanceId], references: [id])
+  workflowInstanceStep  WorkflowInstanceStep  @relation(fields: [workflowInstanceStepId], references: [id])
+  workflowInstanceToken WorkflowInstanceToken @relation(fields: [workflowInstanceTokenId], references: [id])
+}
+
+// MCP
+model McpInternalTool {
+  id            Int      @id @default(autoincrement())
+  uuid          String   @unique @default(uuid()) @db.Uuid
+  name          String   @unique
+  module        String
+  description   String?
+  parameters    Json?
+  route         String
+  method        String
+  idParam       String?
+  defaultParams Json?
+  linkPattern   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// INTEGRATIONS
+
+model IntegrationFile {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid()) @db.Uuid
+  name            String
+  mimeType        String    @default("application/x-yaml")
+  size            Int
+  content         Bytes
+  createdByUserId Int
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+}
+
+model IntegrationType {
+  id                        Int       @id @default(autoincrement())
+  uuid                      String    @unique @default(uuid()) @db.Uuid
+  name                      String
+  description               String?
+  type                      String
+  active                    Boolean   @default(true)
+  isDefault                 Boolean   @default(false)
+  connectionFields          Json?
+  integrationFields         Json?
+  allowMultipleConnections  Boolean   @default(true)
+  allowMultipleIntegrations Boolean   @default(true)
+  createdByUserId           Int
+  updatedByUserId           Int?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime?
+  deletedAt                 DateTime?
+  code                      String?
+  icon                      String?
+
+  integration       Integration[]
+  integrationAction IntegrationAction[]
+}
+
+model Integration {
+  id                Int       @id @default(autoincrement())
+  uuid              String    @unique @default(uuid()) @db.Uuid
+  name              String
+  description       String?
+  integrationTypeId Int
+  integrationData   Json?
+  active            Boolean   @default(true)
+  createdByUserId   Int
+  updatedByUserId   Int?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime?
+  deletedAt         DateTime?
+
+  integrationType       IntegrationType         @relation(fields: [integrationTypeId], references: [id], onDelete: Cascade)
+  integrationConnection IntegrationConnection[]
+  integrationHistory    IntegrationHistory[]
+}
+
+model IntegrationConnection {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid()) @db.Uuid
+  integrationId   Int
+  name            String?
+  connectionData  Json
+  status          Boolean?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+  updatedByUserId Int?
+
+  integration        Integration          @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  integrationHistory IntegrationHistory[]
+}
+
+model IntegrationAction {
+  id                Int       @id @default(autoincrement())
+  uuid              String    @unique @default(uuid()) @db.Uuid
+  integrationTypeId Int
+  name              String
+  description       String?
+  params            Json?
+  script            String?   @db.Text
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  updatedByUserId   Int?
+  deletedAt         DateTime?
+  createdByUserId   Int?
+  code              String?
+
+  integrationType    IntegrationType      @relation(fields: [integrationTypeId], references: [id], onDelete: Cascade)
+  integrationHistory IntegrationHistory[]
+}
+
+model IntegrationHistory {
+  id                  Int       @id @default(autoincrement())
+  uuid                String    @unique @default(uuid()) @db.Uuid
+  integrationName     String
+  connectionName      String
+  actionName          String
+  dateTime            DateTime
+  duration            Int
+  status              Int
+  data                Json?
+  integrationId       Int?
+  connectionId        Int?
+  integrationActionId Int?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime?
+  deletedAt           DateTime?
+  userId              Int?
+  request             Json?
+
+  integration           Integration?           @relation(fields: [integrationId], references: [id])
+  integrationConnection IntegrationConnection? @relation(fields: [connectionId], references: [id])
+  integrationAction     IntegrationAction?     @relation(fields: [integrationActionId], references: [id])
+}
+
+// HOOKS
+
+model Hook {
+  id   Int    @id @default(autoincrement())
+  uuid String @unique @default(uuid()) @db.Uuid
+
+  description              String?
+  active                   Boolean @default(true)
+  workflowEventMessageCode String?
+  createToken              String  @unique @default(uuid()) @db.Uuid
+
+  createdByUserId Int
+  updatedByUserId Int?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime?
+  deletedAt DateTime?
+
+  hookSubmission HookSubmission[]
+}
+
+model HookSubmission {
+  id   Int    @id @default(autoincrement())
+  uuid String @unique @default(uuid()) @db.Uuid
+
+  hookId       Int
+  dataJson     Json
+  dataOriginal String?
+  dataFormat   String?
+  status       Int     @default(1)
+
+  createdByUserId Int?
+  updatedByUserId Int?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime?
+  deletedAt DateTime?
+
+  hook Hook @relation(fields: [hookId], references: [id])
+}
+
+// CHATBOT
+model ChatbotConversation {
+  id              Int              @id @default(autoincrement())
+  type            Int              @default(0)
+  userType        String           @default("public")
+  ip              String?
+  browser         String?
+  userId          Int?
+  createdByUserId Int?
+  messages        ChatbotMessage[]
+  userAgentData   Json?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model ChatbotMessage {
+  id             Int                 @id @default(autoincrement())
+  conversationId Int
+  conversation   ChatbotConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String
+  content        String              @db.Text
+  createdAt      DateTime            @default(now())
+}
+
+model KnowledgeBase {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid()) @db.Uuid
+  name            String
+  description     String?
+  status          Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime?
+  createdByUserId Int?
+  updatedByUserId Int?
+  count           Int?      @default(0)
+}
+
+model ChatbotQuestion {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid()) @db.Uuid
+  question        String
+  prompt          String
+  status          Boolean   @default(true)
+  count           Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime?
+  createdByUserId Int?
+  updatedByUserId Int?
+}
+
+model ChatbotSetting {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid()) @db.Uuid
+  value           Json
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime? @updatedAt
+  createdByUserId Int?
+  updatedByUserId Int?
+}
+
+model ChatbotWebsite {
+  id              Int                  @id @default(autoincrement())
+  uuid            String               @unique @default(uuid()) @db.Uuid
+  title           String
+  pages           ChatbotWebsitePage[]
+  status          Boolean              @default(true)
+  createdByUserId Int?
+  updatedByUserId Int?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime?
+}
+
+model ChatbotWebsitePage {
+  id                 Int            @id @default(autoincrement())
+  uuid               String         @unique @default(uuid()) @db.Uuid
+  websiteId          Int
+  url                String
+  content            String?
+  createdAt          DateTime       @default(now())
+  lastUpdatedAt      DateTime?
+  sourceLastModified DateTime?
+  website            ChatbotWebsite @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId])
+}
+
+// Attachments
+model File {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid())
+  name            String
+  size            BigInt
+  s3ObjectKey     String
+  spaceId         Int?
+  folderId        Int?
+  updatedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  deletedAt       DateTime?
+  createdByUserId Int?
+  updatedByUserId Int?
+
+  space  Space?  @relation("SpaceFiles", fields: [spaceId], references: [id])
+  folder Folder? @relation("FolderFiles", fields: [folderId], references: [id])
+}
+
+model Folder {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid())
+  name            String
+  spaceId         Int
+  parentFolderId  Int?
+  refUuid         String?   @unique
+  refCode         String?
+  createdByUserId Int?
+  updatedByUserId Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime?
+  deletedAt       DateTime?
+
+  files    File[]   @relation("FolderFiles")
+  parent   Folder?  @relation("FolderToChildren", fields: [parentFolderId], references: [id])
+  children Folder[] @relation("FolderToChildren")
+  space    Space?   @relation("SpaceFolders", fields: [spaceId], references: [id])
+}
+
+model Space {
+  id   Int    @id @default(autoincrement())
+  uuid String @unique @default(uuid())
+
+  name     String
+  type     SpaceType
+  archived Boolean   @default(false)
+  icon     String?
+  code     String?   @unique
+
+  createdByUserId Int?
+  updatedByUserId Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime?
+  deletedAt       DateTime?
+
+  files   File[]   @relation("SpaceFiles")
+  folders Folder[] @relation("SpaceFolders")
+}
+
+enum SpaceType {
+  PRIVATE
+  COLLABORATIVE
+  SYSTEM
+}
+
+//USERS
+
+model User {
+  id              Int       @id @default(autoincrement())
+  uuid            String    @unique @default(uuid())
+  firstName       String
+  lastName        String
+  email           String    @unique
+  phone           String?
+  password        String
+  active          Boolean   @default(true)
+  languageId      Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime? @updatedAt
+  deletedAt       DateTime?
+  createdByUserId Int?
+  updatedByUserId Int?
+
+  authSessions AuthSession[] @relation(name: "AuthSessionToUser")
+  userLanguage Language?     @relation(name: "LanguageToUser", fields: [languageId], references: [id])
+}
+
+model AuthSession {
+  id        Int      @id @default(autoincrement())
+  uuid      String   @unique @default(uuid())
+  userId    Int
+  jwt       String   @db.Text()
+  session   String?
+  userAgent Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(name: "AuthSessionToUser", fields: [userId], references: [id])
+}
+
+model Language {
+  id        Int       @id @default(autoincrement())
+  uuid      String    @unique @default(uuid())
+  code      String
+  name      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime? @updatedAt
+
+  userLanguage User[] @relation(name: "LanguageToUser")
+}
+
+model TableConfig {
+  id              Int    @id @default(autoincrement())
+  tableId         String
+  data            Json
+  userId          Int
+  viewType        Int    @default(1)
+  refreshInterval Int?
+
+  @@unique([tableId, userId])
+}
+
+model Settings {
+  id    Int    @id @default(autoincrement())
+  code  String @unique
+  value Json
+}
